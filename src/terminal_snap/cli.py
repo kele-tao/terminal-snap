@@ -14,7 +14,8 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .colors import paint, safe_mark
+from .colors import color_enabled, paint, safe_mark, swatch
+from .diff import DiffResult, diff_images
 from .errors import SnapError, UsageError
 from .exporters import scene_to_html, scene_to_svg
 from .fonts import discover_fonts, find_font
@@ -36,6 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  terminal-snap render examples/install.yaml --out docs/install.png\n"
             "  terminal-snap record --cmd 'pytest -q' --out scenes/pytest.yaml\n"
             "  terminal-snap validate examples/install.yaml\n"
+            "  terminal-snap diff old.png new.png --threshold 0.001 --out diff.png\n"
             "  terminal-snap themes --palette\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -78,6 +80,16 @@ def build_parser() -> argparse.ArgumentParser:
     validate = sub.add_parser("validate", help="check a scene file and report every problem")
     validate.add_argument("scene", help="scene file to validate")
     validate.add_argument("--json", action="store_true", help="machine-readable result")
+
+    diff = sub.add_parser("diff", help="compare two PNGs pixel by pixel and gate on the result")
+    diff.add_argument("before", help="reference PNG")
+    diff.add_argument("after", help="new PNG to compare against the reference")
+    diff.add_argument("--threshold", type=float, default=0.0,
+                      help="largest share of changed pixels still accepted (0-1, default 0)")
+    diff.add_argument("--tolerance", type=int, default=0,
+                      help="per-channel delta ignored when deciding a pixel changed (0-255)")
+    diff.add_argument("--out", "-o", help="write a highlight PNG of the changed pixels")
+    diff.add_argument("--json", action="store_true", help="machine-readable diff report")
 
     themes = sub.add_parser("themes", help="list built-in themes or show one palette")
     themes.add_argument("--palette", metavar="NAME", nargs="?", const="dracula",
@@ -178,7 +190,8 @@ def cmd_render(args: argparse.Namespace) -> int:
             "warnings": result.warnings,
         }, indent=2))
     else:
-        print("rendered " + str(out) + "  " + str(result.width) + "x" + str(result.height)
+        print(paint("rendered ", "green", "bold") + paint(str(out), "cyan")
+              + "  " + str(result.width) + "x" + str(result.height)
               + " px  (" + str(out.stat().st_size // 1024) + " KB, theme "
               + theme.name + ", font " + result.font.family + ")")
         for warning in result.warnings:
@@ -257,6 +270,61 @@ def cmd_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_diff(args: argparse.Namespace) -> int:
+    result = diff_images(
+        args.before,
+        args.after,
+        tolerance=args.tolerance,
+        threshold=args.threshold,
+        highlight_path=args.out,
+    )
+    if args.json:
+        print(json.dumps(result.as_dict(), indent=2))
+    else:
+        print_diff_report(result)
+    return 0 if result.passed else 1
+
+
+def _percent(value: float) -> str:
+    return "%.3f%%" % (value * 100.0)
+
+
+def print_diff_report(result: DiffResult) -> None:
+    """Print the one-line fact and the one-line verdict for a pixel diff."""
+    total = format(result.total_pixels, ",")
+    if result.changed_pixels == 0:
+        print(paint(safe_mark("✓", "OK") + " identical", "green", "bold")
+              + "  " + str(result.b) + "  (" + total + " px compared, nothing changed)")
+        return
+    fact = (safe_mark("✗", "X") + " changed  "
+            + format(result.changed_pixels, ",") + " of " + total + " px ("
+            + _percent(result.changed_ratio) + ")  max delta " + str(result.max_delta)
+            + "  mean " + ("%.2f" % result.mean_delta))
+    print(paint(fact, "yellow", "bold"))
+    detail = "  " + str(result.a) + " -> " + str(result.b)
+    if not result.same_size:
+        detail += ("  sizes differ (" + str(result.a_size[0]) + "x" + str(result.a_size[1])
+                   + " vs " + str(result.b_size[0]) + "x" + str(result.b_size[1])
+                   + "); compared on the " + str(result.width) + "x" + str(result.height)
+                   + " union canvas")
+    if result.bbox is not None:
+        x, y, w, h = result.bbox
+        detail += "  region " + str(w) + "x" + str(h) + " at (" + str(x) + ", " + str(y) + ")"
+    print(paint(detail, "grey"))
+    if result.passed:
+        verdict = (safe_mark("✓", "OK") + " PASS  changed " + _percent(result.changed_ratio)
+                   + " is within the " + _percent(result.threshold) + " threshold")
+        print(paint(verdict, "green", "bold"))
+    else:
+        verdict = (safe_mark("✗", "X") + " FAIL  changed " + _percent(result.changed_ratio)
+                   + " exceeds the " + _percent(result.threshold) + " threshold")
+        print(paint(verdict, "red", "bold"))
+    if result.highlight is not None:
+        print("  highlight image: " + str(result.highlight))
+    else:
+        print("  rerun with --out diff.png to see which pixels moved")
+
+
 def cmd_themes(args: argparse.Namespace) -> int:
     names = builtin_names()
     if args.palette:
@@ -270,8 +338,8 @@ def cmd_themes(args: argparse.Namespace) -> int:
             print(theme.label + " (" + theme.name + ")")
             for label, hex_value in rows:
                 rgb = tuple(int(hex_value[i : i + 2], 16) for i in (1, 3, 5))
-                swatch = "[48;2;%d;%d;%dm      [0m" % rgb
-                print("  " + label.ljust(15) + swatch + "  " + hex_value)
+                block = "\u001b[48;2;%d;%d;%dm      \u001b[0m" % rgb
+                print("  " + label.ljust(15) + block + "  " + hex_value)
         return 0
     if args.check_contrast:
         failures = 0
@@ -298,9 +366,18 @@ def cmd_themes(args: argparse.Namespace) -> int:
         print(json.dumps(payload, indent=2))
         return 0
     print(str(len(names)) + " built-in themes:")
+    coloured = color_enabled()
+    header = "  " + "theme".ljust(18) + "label".ljust(20) + "background".ljust(16)
+    print(paint(header + "swatch" if coloured else header.rstrip(), "grey"))
     for name in names:
         theme = load_theme(name)
-        print("  " + name.ljust(18) + theme.label.ljust(20) + "#%02x%02x%02x" % theme.background)
+        line = ("  " + paint(name.ljust(18), "cyan") + theme.label.ljust(20)
+                + ("#%02x%02x%02x" % theme.background).ljust(16))
+        if coloured:
+            line += swatch(theme.background)
+        else:
+            line = line.rstrip()
+        print(line)
     return 0
 
 
@@ -316,10 +393,13 @@ def cmd_fonts(args: argparse.Namespace) -> int:
     if not fonts:
         print("no monospace TrueType font found; Pillow's bitmap default will be used")
         return 1
-    print("default: " + chosen.describe())
+    print(paint("default: ", "grey") + paint(chosen.describe(), "bold"))
     for spec in fonts:
-        marker = "*" if spec == chosen else " "
-        print(" " + marker + " " + spec.family.ljust(20) + str(spec.path))
+        if spec == chosen:
+            print(" " + paint("*", "green", "bold") + " "
+                  + paint(spec.family.ljust(20), "cyan") + str(spec.path))
+        else:
+            print("   " + spec.family.ljust(20) + paint(str(spec.path), "grey"))
     return 0
 
 
@@ -328,6 +408,7 @@ def cmd_gallery(args: argparse.Namespace) -> int:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     results = []
+    rows: list[tuple[str, int, int, int, int, str]] = []
     failures = 0
     for path in files:
         try:
@@ -349,15 +430,28 @@ def cmd_gallery(args: argparse.Namespace) -> int:
             "rows": result.rows,
             "bytes": target.stat().st_size,
             "theme": scene.theme,
+            "title": scene.title,
         })
-        print(str(target) + "  " + str(result.width) + "x" + str(result.height)
-              + "  " + str(target.stat().st_size // 1024) + " KB")
+        rows.append((path.stem, result.width, result.height,
+                     target.stat().st_size // 1024, result.rows, scene.theme))
+    if rows:
+        name_width = max(10, max(len(row[0]) for row in rows))
+        print(paint(str(len(rows)) + " scene(s)  " + str(args.dir) + " -> " + str(out_dir),
+                    "bold"))
+        for name, width, height, kb, line_count, theme_name in rows:
+            print("  " + paint(name.ljust(name_width), "cyan")
+                  + (str(width) + "x" + str(height)).rjust(11)
+                  + (str(kb) + " KB").rjust(9)
+                  + (str(line_count) + " rows").rjust(10) + "  "
+                  + paint(theme_name, "grey"))
     if args.html:
-        from .gallery import build_gallery_html, card_iter, write_html
+        from .gallery import build_gallery_page, write_html
 
-        page = build_gallery_html(card_iter(results))
+        page = build_gallery_page(results)
         write_html(Path(args.html), page)
-        print("wrote " + str(args.html) + "  (" + str(len(results)) + " cards)")
+        print(paint(safe_mark("✓", "OK"), "green", "bold") + " wrote "
+              + paint(str(args.html), "cyan") + "  (" + str(len(results)) + " cards, "
+              + str(Path(args.html).stat().st_size // 1024) + " KB)")
     if args.json:
         print(json.dumps(results, indent=2))
     if failures:
@@ -399,6 +493,7 @@ HANDLERS = {
     "render": cmd_render,
     "record": cmd_record,
     "validate": cmd_validate,
+    "diff": cmd_diff,
     "themes": cmd_themes,
     "fonts": cmd_fonts,
     "gallery": cmd_gallery,

@@ -27,14 +27,14 @@ def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as info:
         main(["--version"])
     assert info.value.code == 0
-    assert "terminal-snap 1.0.0" in capsys.readouterr().out
+    assert "terminal-snap 1.1.0" in capsys.readouterr().out
 
 
 def test_parser_exposes_all_commands() -> None:
     parser = build_parser()
     actions = [a for a in parser._actions if a.dest == "command"]
     choices = sorted(actions[0].choices)  # type: ignore[attr-defined]
-    assert choices == ["fonts", "gallery", "init", "record", "render", "themes", "validate"]
+    assert choices == ["diff", "fonts", "gallery", "init", "record", "render", "themes", "validate"]
 
 
 def test_render_writes_png(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -285,7 +285,7 @@ def test_module_entry_point_runs() -> None:
         capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     assert proc.returncode == 0
-    assert "terminal-snap 1.0.0" in (proc.stdout + proc.stderr)
+    assert "terminal-snap 1.1.0" in (proc.stdout + proc.stderr)
 
 
 def test_examples_directory_validates() -> None:

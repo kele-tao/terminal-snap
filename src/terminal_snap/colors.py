@@ -61,3 +61,12 @@ def safe_mark(unicode_mark: str, ascii_mark: str, stream=None) -> str:
     """Pick a check/cross mark the terminal can actually render."""
     return unicode_mark if can_encode(unicode_mark, stream) else ascii_mark
 
+
+def swatch(rgb: tuple[int, int, int], width: int = 8, enabled: bool | None = None) -> str:
+    """A truecolor background block for a colour sample (empty when colour is off)."""
+    if enabled is None:
+        enabled = color_enabled()
+    if not enabled:
+        return ""
+    return ("\x1b[48;2;%d;%d;%dm" % rgb) + (" " * width) + RESET
+

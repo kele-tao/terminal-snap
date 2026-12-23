@@ -29,10 +29,13 @@ jobs:
           python -m terminal_snap themes
           python -m terminal_snap fonts
           python -m terminal_snap render examples/pytest.yaml --out /tmp/pytest.png --json
-          python -m terminal_snap gallery examples --out /tmp/gallery
+          python -m terminal_snap gallery examples --out /tmp/gallery --html /tmp/gallery.html
+          python -m terminal_snap diff --help
           test -s /tmp/pytest.png
+          test -s /tmp/gallery.html
       - name: Determinism check
         run: |
           python -m terminal_snap render examples/ansi.yaml --out /tmp/a.png
           python -m terminal_snap render examples/ansi.yaml --out /tmp/b.png
           cmp /tmp/a.png /tmp/b.png
+          python -m terminal_snap diff /tmp/a.png /tmp/b.png

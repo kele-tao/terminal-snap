@@ -25,6 +25,10 @@ Regenerate the gallery and the README screenshot after any rendering change:
 python -m terminal_snap gallery examples --out docs/gallery --html docs/gallery.html
 ```
 
+`docs/screenshot.png` is a full-page browser render of the `docs/gallery.html` that
+command wrote (1280 px viewport, dark theme). Update it whenever the gallery page or
+any rendered scene changes, and look at the PNG before committing it.
+
 ## Code layout
 
 | Path | Responsibility |
@@ -37,7 +41,8 @@ python -m terminal_snap gallery examples --out docs/gallery --html docs/gallery.
 | `src/terminal_snap/renderer.py` | The Pillow renderer and `measure()`. |
 | `src/terminal_snap/exporters.py` | SVG and self-contained HTML output. |
 | `src/terminal_snap/record.py` | Command capture into a scene file. |
-| `src/terminal_snap/gallery.py` | The gallery HTML page. |
+| `src/terminal_snap/diff.py` | Exact-pixel comparison of two PNGs: mask, counts, highlight image. |
+| `src/terminal_snap/gallery.py` | The offline gallery HTML page (cards, filters, lightbox, theme switch). |
 | `src/terminal_snap/cli.py` | Argument parsing, exit codes, human output. |
 | `benchmarks/run.py` | The only source of the numbers in README.md. |
 
@@ -58,7 +63,7 @@ python -m terminal_snap gallery examples --out docs/gallery --html docs/gallery.
 
 ## Pull request checklist
 
-- [ ] `python -m pytest -q` passes (was 208 tests at v1.0.0; do not lower it).
+- [ ] `python -m pytest -q` passes (252 tests at v1.1.0; do not lower it).
 - [ ] `python -m ruff check .` is clean.
 - [ ] New user-facing behaviour is documented in README.md and CHANGELOG.md.
 - [ ] New errors have a test that asserts the message and the exit code.

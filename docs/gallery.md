@@ -43,7 +43,31 @@ The other three (`ansi.yaml`, `themes.yaml`, `fonts.yaml`) are the same
 python -m terminal_snap gallery examples --out docs/gallery --html docs/gallery.html
 ```
 
+That command does three things: it renders each scene to `docs/gallery/<name>.png`,
+prints an aligned table of what it wrote, and builds `docs/gallery.html` — the page
+shown in the README screenshot.
+
 The PNGs are deterministic: re-running this on the same machine with the same font
 and Pillow version reproduces them byte for byte. Font appearance varies by platform —
 on Linux the same scenes will pick DejaVu Sans Mono and look slightly different, which
 is expected and is why `examples/fonts.yaml` is part of the gallery.
+
+## The gallery page
+
+`docs/gallery.html` is a single offline file: CSS and JavaScript are inline, every
+image is a base64 data URI from the same run, and nothing is fetched from the
+network. What works in it:
+
+| Control | Behaviour |
+| --- | --- |
+| Search box (top right) | Filters cards by scene path, scene title and theme name; shows an empty-state line when nothing matches. |
+| Theme chips | One chip per theme used by the gallery (with a dot in the theme's own background colour and a scene count); combined with the search box as AND. |
+| Light / dark button | Switches the palette through CSS custom properties and remembers the choice in `localStorage` (`ts-theme`). |
+| Card thumbnail | Opens a lightbox at full width; `←` / `→` walk the cards that are currently visible, `Esc` or a backdrop click closes it. |
+| `copy path` | Copies the scene path shown on the card (falls back to a hidden text area when the async clipboard API is unavailable). |
+
+Every image is plain markup in the page, so with JavaScript disabled the gallery is
+still fully readable — the controls are progressive enhancement.
+
+`docs/screenshot.png` in the README is a full-page browser render of this page at a
+1280 px viewport, dark theme, produced from the committed `docs/gallery.html`.

@@ -1,8 +1,27 @@
 # Roadmap
 
-What v1.0 deliberately does not do, and why. Nothing here is a promise; it is the
-honest boundary of the current release. Items marked **cut** were considered for 1.0
-and removed rather than shipped half-working.
+What terminal-snap deliberately does not do yet, and why. Nothing here is a promise;
+it is the honest boundary of the current release. Items marked **cut** were
+considered for 1.0 and removed rather than shipped half-working.
+
+## Shipped in 1.1
+
+### Pixel diff (`terminal-snap diff`)
+
+The 1.0 roadmap sketched a *perceptual* diff for 1.1. What shipped is an exact-pixel
+comparison instead: both renders are widened to RGBA on the union canvas, the largest
+per-channel delta per pixel is thresholded, and the gate fails when the changed share
+exceeds `--threshold`. The reason is explained in the README's design decisions — a
+perceptual metric needs a calibrated threshold nobody can explain, while exact pixels
+give a number a user can check by hand and a highlight image built from the same mask.
+An optional perceptual mode (`diff --perceptual`) for comparing renders made on
+different machines is the follow-up.
+
+### Gallery page
+
+`gallery --html` now writes a page rather than a contact sheet: search, per-theme
+filter chips, a light / dark switch, a lightbox with keyboard navigation, copy-path
+buttons, and hero stats. Still one offline file with inline CSS and JS.
 
 ## Cut from v1.0
 
@@ -28,7 +47,7 @@ not claimed.
 
 Colour output honours `NO_COLOR`, `FORCE_COLOR` and `isatty()`. The legacy Windows
 console (pre-Windows Terminal) needs `SetConsoleMode(ENABLE_VIRTUAL_TERMINAL_PROCESSING)`
-to render ANSI at all; v1.0 does not call into Win32 for that. Modern Windows
+to render ANSI at all; v1.1 does not call into Win32 for that. Modern Windows
 Terminal, VS Code's terminal and every Unix terminal work already.
 
 ### Per-word styling inside a line
@@ -40,7 +59,7 @@ noisier than `\x1b[31m`.
 
 ## Next releases
 
-### 1.1 — scene inheritance and variables
+### 1.2 — scene inheritance and variables
 
 ```yaml
 extends: ../base.yaml
@@ -54,19 +73,19 @@ Shared theme/padding/chrome blocks across a docs set, plus `{{ var }}` substitut
 from the scene, the environment, or `--set key=value`. This is the single most
 requested shape for a docs tool and it can be added without touching the renderer.
 
-### 1.2 — perceptual image diff
+### 1.3 — perceptual diff mode for cross-machine comparisons
 
-`terminal-snap diff old.png new.png --threshold 0.02` using a cheap downscaled
-comparison, so CI can fail when a scene change moves pixels. The hard part is not the
-metric, it is calibrating the threshold so that re-rendering on a different OS does
-not produce false failures — which is why it needs its own release.
+Exact-pixel diff is the right default inside one machine; across machines the font
+changes every glyph. `diff --perceptual` would downscale both renders, compare block
+averages, and report a similarity score, while the default stays exact. It needs its
+own release so the calibration is measured, not guessed.
 
-### 1.3 — WebP and retina conventions
+### 1.4 — WebP and retina conventions
 
 `--format webp` and an `@2x` filename convention so GitHub serves the sharp image on
 HiDPI screens. Small, mechanical, and only worth doing once the scene format is stable.
 
-### 1.4 — Ligature aware rendering
+### 1.5 — Ligature aware rendering
 
 Today each character is drawn in its own grid cell, so programming ligatures
 (`->`, `!=`, `=>`) appear as separate glyphs. Drawing them requires detecting

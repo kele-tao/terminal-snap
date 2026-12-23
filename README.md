@@ -7,11 +7,11 @@
 [![ci](https://github.com/kele-tao/terminal-snap/actions/workflows/ci.yml/badge.svg)](https://github.com/kele-tao/terminal-snap/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![tests](https://img.shields.io/badge/tests-208%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-252%20passing-brightgreen)
 
 ![terminal-snap gallery](docs/screenshot.png)
 
-*A real render of `terminal-snap gallery examples --out docs/gallery` — every panel is a PNG this tool produced from a committed scene file.*
+*A real browser render of the page `terminal-snap gallery examples --out docs/gallery --html docs/gallery.html` writes — every panel is a PNG this tool produced from a committed scene file, and the search box, theme chips, light / dark switch and lightbox all work inside that one offline file.*
 
 ## The problem
 
@@ -33,6 +33,8 @@ The screenshot in your README *is* documentation. It should be versioned, review
 - **Glyph fallback.** When the monospace font lacks a CJK or emoji glyph, a second font is used for just those cells instead of drawing a tofu box.
 - **Window chrome** in macOS, Windows and plain styles, an optional caption bar, an optional line-number gutter and a soft drop shadow.
 - **Vector and web output.** `--svg` writes real SVG text; `--html` writes a self-contained page with the PNG inlined as base64.
+- **A gallery page, not a contact sheet.** `gallery DIR --html page.html` renders every scene in a directory and writes one offline page: text search, one filter chip per theme, a light / dark switch that is remembered, a keyboard-navigable lightbox and a copy-path button per card. All CSS and JS are inline; images are base64 data URIs.
+- **Pixel diff gate.** `terminal-snap diff old.png new.png --threshold 0.001` compares two renders pixel by pixel and exits 1 when more than the allowed share of pixels moved, so a scene edit that changes the picture fails CI. `--out diff.png` writes a highlight image, `--json` gives the numbers to a script.
 - **Validation with line numbers.** `terminal-snap validate scene.yaml` reports every error at once, like a compiler.
 - **Deterministic.** Same scene + same font + same Pillow version = byte-identical PNG, so CI can assert it.
 - **Zero network, zero telemetry.** One dependency: Pillow.
@@ -119,11 +121,41 @@ $ echo $?
 1
 ```
 
-### 4. Discover themes and fonts
+### 4. Gate a change with pixel diff
+
+```bash
+$ terminal-snap render examples/pytest.yaml --out build/pytest-new.png
+rendered build/pytest-new.png  1904x854 px  (88 KB, theme nord, font Cascadia Mono)
+
+$ terminal-snap diff docs/gallery/pytest.png build/pytest-new.png
+✓ identical  build/pytest-new.png  (1,626,016 px compared, nothing changed)
+$ echo $?
+0
+```
+
+Nothing moved, so the gate passes. Change the theme and the pixels move:
+
+```bash
+$ terminal-snap render examples/pytest.yaml --theme dracula --out build/pytest-dracula.png
+rendered build/pytest-dracula.png  1904x854 px  (89 KB, theme dracula, font Cascadia Mono)
+
+$ terminal-snap diff docs/gallery/pytest.png build/pytest-dracula.png --threshold 0.001 --out build/diff.png
+✗ changed  1,625,185 of 1,626,016 px (99.949%)  max delta 118  mean 13.21
+  docs/gallery/pytest.png -> build/pytest-dracula.png  region 1904x854 at (0, 0)
+✗ FAIL  changed 99.949% exceeds the 0.100% threshold
+  highlight image: build/diff.png
+$ echo $?
+1
+```
+
+`--out` writes the old render dimmed with every pixel that moved painted red. `--tolerance` ignores small channel deltas (0-255) and `--json` prints the same numbers for a CI script. The comparison is exact-pixel, not perceptual: the same two files always give the same answer. Pixel counts depend on the font, so on a machine whose default monospace font is not Cascadia Mono the numbers will differ.
+
+### 5. Discover themes and fonts
 
 ```bash
 $ terminal-snap themes
 8 built-in themes:
+  theme             label               background
   catppuccin-mocha  Catppuccin Mocha    #1e1e2e
   dracula           Dracula             #282a36
   github-dark       GitHub Dark         #0d1117
@@ -142,26 +174,31 @@ default: Cascadia Mono (C:\WINDOWS\Fonts\CascadiaMono.ttf)
    Lucida Console      C:\WINDOWS\Fonts\lucon.ttf
 ```
 
-### 5. Render a whole gallery
+In a colour terminal `themes` adds a live swatch column painted in each theme's own background colour, and `terminal-snap themes --palette nord` prints all 16 ANSI colours of a theme the same way.
+
+### 6. Render a whole gallery
 
 ```bash
 $ terminal-snap gallery examples --out docs/gallery --html docs/gallery.html
-docs\gallery\ansi.png  1760x1050  71 KB
-docs\gallery\fonts.png  1616x511  63 KB
-docs\gallery\pytest.png  1904x854  88 KB
-docs\gallery\themes.png  1256x1050  101 KB
-docs\gallery\traceback.png  1508x1182  123 KB
-docs\gallery\validate.png  1688x805  110 KB
-wrote docs/gallery.html  (6 cards)
+6 scene(s)  examples -> docs\gallery
+  ansi        1760x1050    71 KB   18 rows  dracula
+  fonts        1616x511    63 KB    7 rows  catppuccin-mocha
+  pytest       1904x854    88 KB   14 rows  nord
+  themes      1256x1050   101 KB   18 rows  gruvbox
+  traceback   1508x1182   123 KB   22 rows  solarized-dark
+  validate     1688x805   110 KB   13 rows  github-dark
+✓ wrote docs/gallery.html  (6 cards, 767 KB)
 ```
+
+`docs/gallery.html` is the page in the screenshot at the top of this file: one offline file with a search box, a filter chip per theme, a light / dark switch, a keyboard-navigable lightbox and a copy-path button on every card.
 
 ### Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Success. |
-| 1 | The command ran but a quality gate failed: `validate` found problems, or `render --fail-on-warning` hit a missing glyph. |
-| 2 | Usage error: unknown flag, missing file, malformed scene, unknown theme or font. |
+| 0 | Success: the render passed, or `diff` found no change above the threshold. |
+| 1 | The command ran but a quality gate failed: `validate` found problems, `render --fail-on-warning` hit a missing glyph, or `diff` found more changed pixels than `--threshold` allows. |
+| 2 | Usage error: unknown flag, missing file, malformed scene, unknown theme or font, unreadable image. |
 
 ## How it works
 
@@ -176,6 +213,7 @@ flowchart LR
     C -->|exporters.scene_to_svg| H[shot.svg]
     D -->|themes.Theme.resolve| I[RGB per span]
     I --> F
+    G -->|diff.diff_images| K[highlight.png + report]
 ```
 
 **Parsing.** `yaml_lite` is a small block-YAML parser written for this project. It returns both the data and a `path -> line number` table, which is what powers errors like "line 14: lines[5].fg: expected a hex colour". Anchors, tags and multi-document streams are rejected explicitly rather than silently mis-parsed, because a docs tool that quietly produces the wrong picture is worse than one that fails.
@@ -184,6 +222,10 @@ flowchart LR
 
 **Drawing.** Each row is drawn as runs of text sharing one resolved style. Colour resolution goes through the theme: palette index → theme RGB, 256-colour → xterm cube, truecolor → as-is, with `dim` blended toward the background and `reverse` swapping foreground and background. Glyphs the primary font cannot draw are looked up in a fallback font (CJK, symbol, emoji) and drawn from there.
 
+**Diffing.** `diff` widens both images to RGBA on the union of their canvases (a pixel that exists in only one image counts as changed), takes the largest per-channel delta per pixel with Pillow's C-level `ImageChops`, and turns that into a threshold mask. The changed count, the bounding box and the highlight image all come from that one mask, so the picture and the number cannot disagree. Nothing in `diff.py` knows about scenes, themes or fonts: it compares any two PNGs.
+
+**Gallery page.** `gallery --html` writes one offline file: every card is a base64 data URI plus the scene's own metadata, and the search box, theme chips, light / dark switch, lightbox and copy button are inline CSS and JavaScript that read `data-*` attributes. With JavaScript off the images are still all there; the page has no timestamps and no random ids, so the same run writes byte-identical HTML.
+
 ## Design decisions
 
 **1. Pillow instead of a terminal emulator or a browser.** The alternative designs are (a) drive a real terminal and screenshot it, or (b) render HTML in Chromium. Both are nondeterministic across machines and both add hundreds of megabytes of dependency. Drawing directly gives exact control over metrics, keeps the tool installable with one `pip install`, and makes byte-identical output achievable. The cost is that ANSI parsing and text shaping are ours to implement — about 300 lines of parser plus 90 tests.
@@ -191,6 +233,8 @@ flowchart LR
 **2. A small YAML parser instead of PyYAML.** Scenes need maybe 15% of YAML: nested maps, lists, quoted strings, block scalars. PyYAML would double the dependency count for that. The custom parser is also better here in one specific way: PyYAML gives a line number but no domain context, while ours keeps a path table so errors read `lines[5].fg: expected a hex colour`. The cost is that advanced YAML (anchors, tags, multi-document) is not supported — and rather than half-supporting it, it is rejected with a clear message.
 
 **3. Two font sizes, one grid.** The chrome title and caption use a smaller font than the body. They are drawn with the same measured advance and clamped to the grid, so the window frame and the content line up. The tradeoff: very small chrome text can look slightly loose, and a second grid would fix that at the cost of a much more complex layout model.
+
+**4. Exact-pixel diff, not a perceptual metric.** A perceptual hash or SSIM would tolerate font and anti-aliasing drift between machines, but it would also need a calibrated threshold nobody can explain and it would silently pass changes it decided were "close enough". Comparing exact pixels gives an answer a user can verify by hand, a highlight image built from the same mask, and a default threshold of zero that CI can trust. The cost is that switching fonts or operating systems changes the numbers, which is why the threshold and tolerance flags exist and why the docs say the pixel counts are font dependent.
 
 **Also deliberate:** `record` merges stderr into stdout at the OS level (`stderr=STDOUT`) rather than concatenating two buffers, because the ordering inside a test report is part of what you are documenting. `--max-lines` elides the middle symmetrically rather than truncating the tail, because tracebacks carry signal at both ends.
 
@@ -221,6 +265,8 @@ The 5 MB ANSI case exists because that is the size of a log someone might want t
 | Output formats | PNG + SVG + HTML | PNG / SVG | SVG | asciinema cast |
 | Needs a browser or a terminal | no | browser | terminal to record | terminal |
 | Themes | 8 built-in + custom JSON | many presets | few | terminal's own |
+| Pixel diff gate | yes (`terminal-snap diff`) | no | no | no |
+| Gallery page with search and lightbox | yes (one offline file) | no | no | no |
 | Animations | no | no | yes (typed) | yes |
 | Best at | committed docs screenshots | quick one-off images | animated SVG demos | shareable recordings |
 
@@ -229,7 +275,6 @@ Honest summary: for a one-off image, pasting text into ray.so is still faster. F
 ## Roadmap
 
 - **Scene inheritance.** `extends: base.yaml` so a docs set can share one theme block.
-- **Image diffing.** `terminal-snap diff old.png new.png` with a perceptual metric, wired into CI so a scene change that alters pixels fails the build.
 - **Native ligatures.** Draw programming ligatures from fonts that support them (`->`, `!=`); today each character is drawn on its own grid cell.
 - **Scene variables.** `{{ version }}` substitution from the environment or a JSON file, so release screenshots need no hand-editing.
 - **More output formats.** WebP, plus an `@2x` filename convention for GitHub's retina rendering.

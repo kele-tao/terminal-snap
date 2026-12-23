@@ -10,6 +10,7 @@ be done from Python or CI.
 from __future__ import annotations
 
 from .ansi import ColorRef, Span, Style, parse_ansi, strip_ansi, visible_length
+from .diff import DiffResult, diff_images
 from .errors import FontError, RenderError, SceneError, SnapError, ThemeError, UsageError
 from .exporters import scene_to_html, scene_to_svg
 from .fonts import FontSpec, discover_fonts, find_font
@@ -18,10 +19,11 @@ from .renderer import Renderer, RenderResult, measure, render_scene
 from .scene import Scene, SceneLine, load_scene, parse_scene, scene_from_text
 from .themes import Theme, builtin_names, load_theme
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "ColorRef",
+    "DiffResult",
     "FontError",
     "FontSpec",
     "RenderError",
@@ -40,6 +42,7 @@ __all__ = [
     "builtin_names",
     "capture",
     "discover_fonts",
+    "diff_images",
     "find_font",
     "load_scene",
     "load_theme",

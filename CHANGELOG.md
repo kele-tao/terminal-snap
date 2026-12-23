@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-23
+
+### Added
+
+- **`diff`.** `terminal-snap diff old.png new.png` compares two renders pixel by pixel
+  and gates on the share of pixels that moved: exit 0 under `--threshold`, exit 1
+  above it, exit 2 for a missing or unreadable image. `--tolerance` ignores small
+  channel deltas, `--out` writes a highlight image (old render dimmed, changed pixels
+  in red) built from the same mask that produced the count, and `--json` reports the
+  numbers for CI. Images of different sizes are compared on the union canvas.
+- **Gallery page.** `gallery DIR --out OUT --html page.html` now writes a real page
+  instead of a contact sheet: sticky top bar with a text search box and one filter
+  chip per theme, hero stats (scenes, themes, rows, total PNG size), responsive card
+  grid with theme colour dots, a light / dark switch remembered in `localStorage`, a
+  lightbox with arrow-key navigation, and a copy-path button per card. Still one
+  offline file: inline CSS and JS, base64 images, no external request, byte-identical
+  output for an identical run.
+- **Live swatch column in `themes`.** In a colour terminal the theme list paints a
+  swatch in each theme's own background colour.
+
+### Changed
+
+- `gallery` prints an aligned table (name, pixel size, KB, rows, theme) plus a summary
+  line instead of one ad-hoc line per file.
+- `render`, `themes`, `fonts`, `gallery` and `diff` colour their output when the
+  terminal supports it and stay plain text under `NO_COLOR` or a pipe.
+- Scene paths in the gallery page are the paths that were rendered, not a hard-coded
+  `examples/` prefix.
+- 252 pytest tests at 88% line coverage.
+
 ## [1.0.0] - 2026-11-23
 
 First public release.

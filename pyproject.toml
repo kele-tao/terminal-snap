@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "terminal-snap"
-version = "1.0.0"
-description = "Script terminal screenshots as YAML and render pixel-perfect PNGs in pure Python: 7 themes, ANSI truecolor, real command capture, deterministic output."
+version = "1.1.0"
+description = "Script terminal screenshots as YAML and render pixel-perfect PNGs in pure Python: 8 themes, ANSI truecolor, real command capture, pixel diff CI gate, deterministic output."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "kele" }]
-keywords = ["terminal", "screenshot", "png", "cli", "themes", "documentation"]
+keywords = ["terminal", "screenshot", "png", "cli", "themes", "documentation", "visual-testing"]
 dependencies = ["Pillow>=9.0"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
@@ -57,3 +57,8 @@ select = ["E", "F", "W", "I", "UP"]
 # UP031 wants f-strings everywhere; the ANSI hex tables read better as %-format,
 # and keeping one formatting style in the palette code avoids double-brace noise.
 ignore = ["UP031"]
+
+[tool.ruff.lint.per-file-ignores]
+# gallery.py embeds the page's CSS, JS and HTML as string templates; wrapping those
+# lines at 100 columns would break the stylesheet and script into unreadable shreds.
+"src/terminal_snap/gallery.py" = ["E501"]
